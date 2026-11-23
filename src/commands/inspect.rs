@@ -1,9 +1,6 @@
 use crate::cmd::{CmdResult, Command, CommandError, CommandOutcome};
 use crate::h5::{H5Attribute, H5Dataset, H5File, H5Group, H5Object, ObjectPath};
-use crate::output::{
-    Printer,
-    style::{ATTRIBUTE_CHARACTER, DATASET_CHARACTER, GROUP_CHARACTER},
-};
+use crate::output::{DTypeOptions, Printer, style::GROUP_CHARACTER};
 use crate::shell::Shell;
 use bumpalo::{
     Bump,
@@ -105,14 +102,13 @@ fn inspect_dataset(dataset: H5Dataset, printer: &Printer) -> CmdResult {
     let bump = Bump::new();
 
     let mut buffer = BumpVec::<u8>::new_in(&bump);
-    write_title(
-        &mut buffer,
-        "Dataset",
-        &printer.style().dataset,
-        DATASET_CHARACTER,
+    write_head(
+        &dataset,
+        ("Dataset", &printer.style().dataset),
         printer,
+        &mut buffer,
+        &bump,
     )?;
-    buffer.execute(Print("      "))?;
     buffer.append(&mut load_and_inspect_data(&dataset, printer, &bump)?);
 
     printer.println(BumpString::from_utf8_lossy_in(&buffer, &bump));
@@ -123,21 +119,46 @@ fn inspect_attr(attr: H5Attribute, printer: &Printer) -> CmdResult {
     let bump = Bump::new();
     let mut buffer = BumpVec::<u8>::new_in(&bump);
 
-    write_title(
-        &mut buffer,
-        "Attribute",
-        &printer.style().attribute,
-        ATTRIBUTE_CHARACTER,
+    write_head(
+        &attr,
+        ("Attribute", &printer.style().attribute),
         printer,
+        &mut buffer,
+        &bump,
     )?;
-    buffer.execute(Print("      "))?;
     buffer.append(&mut load_and_inspect_data(&attr, printer, &bump)?);
 
     printer.println(BumpString::from_utf8_lossy_in(&buffer, &bump));
     Ok(CommandOutcome::KeepRunning)
 }
 
-pub fn load_and_inspect_data<'alloc>(
+fn write_head<'alloc, Buffer: ExecutableCommand>(
+    container: &impl Deref<Target = hdf5::Container>,
+    (kind, kind_style): (&'static str, &crate::output::style::Item),
+    printer: &Printer,
+    buffer: &'alloc mut Buffer,
+    bump: &'alloc Bump,
+) -> Result<(), CommandError> {
+    write_title(buffer, kind, kind_style, None, printer)?;
+    buffer.execute(Print("\n"))?;
+    write_item(
+        buffer,
+        "DType",
+        printer.format_dtype(
+            &container.dtype()?.to_descriptor()?,
+            DTypeOptions {
+                compact: false,
+                styled: true,
+            },
+            bump,
+        ),
+        printer,
+    )?;
+    buffer.execute(Print('\n'))?;
+    Ok(())
+}
+
+fn load_and_inspect_data<'alloc>(
     container: &impl Deref<Target = hdf5::Container>,
     printer: &Printer,
     bump: &'alloc Bump,
@@ -209,14 +230,6 @@ fn string<'alloc, T: H5Type + Display + Deref<Target = str>>(
     let content = container.read::<T, IxDyn>()?;
     let mut buffer = BumpVec::<u8>::new_in(bump);
 
-    write_item(
-        &mut buffer,
-        "DType",
-        printer.format_dtype(&T::type_descriptor(), bump),
-        printer,
-    )?
-    .execute(Print('\n'))?;
-
     write_item_debug(&mut buffer, "Shape", content.shape(), printer, bump)?.execute(Print("  "))?;
     write_item(&mut buffer, "Volume", content.len(), printer)?.execute(Print('\n'))?;
 
@@ -270,20 +283,11 @@ fn any_unsigned_int<'alloc>(
 
 fn fallback<'alloc>(
     container: &impl Deref<Target = hdf5::Container>,
-    descriptor: TypeDescriptor,
+    _descriptor: TypeDescriptor,
     printer: &Printer,
     bump: &'alloc Bump,
 ) -> Result<BumpVec<'alloc, u8>, CommandError> {
     let mut buffer = BumpVec::<u8>::new_in(bump);
-
-    write_item(
-        &mut buffer,
-        "DType",
-        printer.format_dtype(&descriptor, bump),
-        printer,
-    )?
-    .execute(Print('\n'))?;
-
     let shape = container.shape();
     let volume = shape.iter().product::<usize>();
     write_item_debug(&mut buffer, "Shape", shape, printer, bump)?.execute(Print("  "))?;
@@ -467,15 +471,6 @@ where
     let volume = content.len();
 
     let mut buffer = BumpVec::<u8>::new_in(bump);
-
-    write_item(
-        &mut buffer,
-        "DType",
-        printer.format_dtype(&T::type_descriptor(), bump),
-        printer,
-    )?
-    .execute(Print('\n'))?;
-
     write_item_debug(&mut buffer, "Shape", content.shape(), printer, bump)?.execute(Print("  "))?;
     write_item(&mut buffer, "Volume", volume, printer)?.execute(Print("  "))?;
     write_item(
@@ -515,15 +510,6 @@ fn boolean<'alloc>(
     let volume = content.len();
 
     let mut buffer = BumpVec::<u8>::new_in(bump);
-
-    write_item(
-        &mut buffer,
-        "DType",
-        printer.format_dtype(&bool::type_descriptor(), bump),
-        printer,
-    )?
-    .execute(Print('\n'))?;
-
     write_item_debug(&mut buffer, "Shape", content.shape(), printer, bump)?.execute(Print("  "))?;
     write_item(&mut buffer, "Volume", volume, printer)?.execute(Print("  "))?;
     write_item(

@@ -27,7 +27,7 @@ pub fn load_and_format_data<'alloc>(
     load_and_format::dispatch(&descriptor, visitor).unwrap_or_else(|| {
         Err(h5::H5Error::Other(format!(
             "dtype not supported: {}",
-            printer.format_dtype(&descriptor, bump)
+            printer.format_dtype(&descriptor, Default::default(), bump)
         )))
     })
 }
@@ -85,8 +85,21 @@ mod load_and_format {
         )*};
     }
 
-    display_element_copy!(i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, bool,
-                     FixedAscii<MAX_N>, FixedUnicode<MAX_N>);
+    display_element_copy!(
+        i8,
+        i16,
+        i32,
+        i64,
+        u8,
+        u16,
+        u32,
+        u64,
+        f32,
+        f64,
+        bool,
+        FixedAscii<MAX_N>,
+        FixedUnicode<MAX_N>
+    );
     display_element_non_copy!(VarLenAscii, VarLenUnicode);
 
     impl Element for hdf5::ObjectReference1 {
@@ -122,9 +135,8 @@ mod load_and_format {
     /// Returns `None` if the type is not supported.
     pub(super) fn dispatch<V: Visitor>(desc: &TypeDescriptor, visitor: V) -> Option<V::Output> {
         match desc {
-            TypeDescriptor::VarLenArray(inner) => {
-                dispatch_scalar(inner, VarLen(visitor)).flatten()
-            }
+            TypeDescriptor::VarLenArray(inner) => dispatch_scalar(inner, VarLen(visitor)).flatten(),
+            // TypeDescriptor::Compound(compound) => {dispatch_compound(compound)}
             _ => dispatch_scalar(desc, visitor),
         }
     }
@@ -182,7 +194,12 @@ mod load_and_format {
             let content = read::<T>(self.container, self.max_elem)?;
             let loc: &hdf5::Location = self.container;
             let shown = content.map(|value| Shown { value, loc });
-            Ok(format_content(&shown, self.max_width, self.printer, self.bump))
+            Ok(format_content(
+                &shown,
+                self.max_width,
+                self.printer,
+                self.bump,
+            ))
         }
     }
 

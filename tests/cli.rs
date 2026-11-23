@@ -251,27 +251,27 @@ fn attr_dim_scales() {
     send_command_no_output(&mut h5sh, "a dim_scales/x");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = vec![
-        "()  16B  ascii(16)    CLASS@          DIMENSION_SCALE",
-        "()   3B  ascii(3)     NAME@           xx",
-        "(2) 32B  compound (2) REFERENCE_LIST@ HDF5 error: 'dtype not supported: compound (2)'",
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   3B  ascii(3)            NAME@           xx",
+        "(2) 32B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
     ];
     assert_output_lines(output, expected_lines);
 
     send_command_no_output(&mut h5sh, "a dim_scales/x2");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = vec![
-        "()  16B  ascii(16)    CLASS@          DIMENSION_SCALE",
-        "()   1B  ascii(1)     NAME@           ",
-        "(1) 16B  compound (2) REFERENCE_LIST@ HDF5 error: 'dtype not supported: compound (2)'",
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   1B  ascii(1)            NAME@           ",
+        "(1) 16B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
     ];
     assert_output_lines(output, expected_lines);
 
     send_command_no_output(&mut h5sh, "a dim_scales/y");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = vec![
-        "()  16B  ascii(16)    CLASS@          DIMENSION_SCALE",
-        "()   2B  ascii(2)     NAME@           Y",
-        "(1) 16B  compound (2) REFERENCE_LIST@ HDF5 error: 'dtype not supported: compound (2)'",
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   2B  ascii(2)            NAME@           Y",
+        "(1) 16B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
     ];
     assert_output_lines(output, expected_lines);
 }
@@ -344,7 +344,8 @@ fn inspect_dataset_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/ints");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: i64",
+        "Dataset",
+        "DType: i64",
         "Shape: [4]  Volume: 4  Size: 32B",
         "Range: [-28, 8]  Mean: -6.5",
         "Zeros: 1",
@@ -364,7 +365,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_normal_f32");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f32",
+        "Dataset",
+        "DType: f32",
         "Shape: [3]  Volume: 3  Size: 12B",
         "Range: [-0.2, 10.5]  Mean: 4.913333351413409",
         "Zeros: 0  NaNs: 0  Infs: 0",
@@ -379,7 +381,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/some_nan_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3, 2]  Volume: 6  Size: 48B",
         "Range: [1.0, 4.1]  Mean: 2.4",
         "Zeros: 0  NaNs: 1  Infs: 2",
@@ -394,7 +397,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3]  Volume: 3  Size: 24B",
         "Range: [-inf, inf]  Mean: -inf",
         "Zeros: 0  NaNs: 0  Infs: 3",
@@ -414,7 +418,8 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/all_true");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [3]  Volume: 3  Size: 3B",
         "All true: true  Any true: true",
     ];
@@ -428,7 +433,8 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/all_false");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [4]  Volume: 4  Size: 4B",
         "All true: false  Any true: false",
     ];
@@ -442,7 +448,8 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/mixed");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [5]  Volume: 5  Size: 5B",
         "All true: false  Any true: true",
     ];
@@ -461,7 +468,8 @@ fn inspect_dataset_ascii_fixed_len() {
     send_command_no_output(&mut h5sh, "inspect base/short");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: ascii(1024)",
+        "Dataset",
+        "DType: ascii(6)",
         "Shape: []  Volume: 1",
         "All ASCII: true",
     ];
@@ -480,7 +488,8 @@ fn inspect_dataset_utf8_var_length() {
     send_command_no_output(&mut h5sh, "inspect base/label-utf8");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: utf-8",
+        "Dataset",
+        "DType: utf-8",
         "Shape: []  Volume: 1",
         "All ASCII: true",
     ];
@@ -498,7 +507,7 @@ fn inspect_dataset_reference() {
 
     send_command_no_output(&mut h5sh, "inspect base/multi_ref");
     let output = read_all_lines(&mut h5sh);
-    let expected_lines = ["Dataset      DType: ref (object)", "Shape: [3]  Volume: 3"];
+    let expected_lines = ["Dataset", "DType: ref (object)", "Shape: [3]  Volume: 3"];
     for (actual, expected) in output.iter().zip(expected_lines.iter()) {
         assert!(
             actual.starts_with(expected),
@@ -514,7 +523,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/sub-group@array");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Attribute@      DType: i64",
+        "Attribute",
+        "DType: i64",
         "Shape: [4]  Volume: 4  Size: 32B",
         "Range: [1, 6]  Mean: 3.5",
         "Zeros: 0",
@@ -529,7 +539,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/some_nan_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3, 2]  Volume: 6  Size: 48B",
         "Range: [1.0, 4.1]  Mean: 2.4",
         "Zeros: 0  NaNs: 1  Infs: 2",
@@ -544,7 +555,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3]  Volume: 3  Size: 24B",
         "Range: [-inf, inf]  Mean: -inf",
         "Zeros: 0  NaNs: 0  Infs: 3",

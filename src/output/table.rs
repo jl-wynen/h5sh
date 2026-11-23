@@ -29,7 +29,6 @@ pub(super) fn queue_object_table<'q, Q: Write>(
     if show_content {
         let used_width: usize = widths.iter().sum();
         let (full_width, _) = printer.terminal_size();
-        // -4 for spacing between columns
         let available_width = (full_width as usize).saturating_sub(used_width + 5 + 1);
 
         let content_column = build_content_column(&bump, objects, available_width, printer)?;
@@ -234,7 +233,7 @@ fn format_known_dtype<'alloc>(
     printer: &Printer,
     bump: &'alloc Bump,
 ) -> std::io::Result<(usize, BumpString<'alloc>)> {
-    let dtype = printer.format_dtype(descriptor, bump);
+    let dtype = printer.format_dtype(descriptor, Default::default(), bump);
     let width = dtype.len();
     let mut buffer = BumpVec::<u8>::new_in(bump);
     buffer
