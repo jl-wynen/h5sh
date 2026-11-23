@@ -244,7 +244,7 @@ fn attr_dim_scales() {
     let output = read_all_lines(&mut h5sh);
     let expected_lines = vec![
         "(2) 32B  ascii          DIMENSION_LABELS@ [, ly]",
-        "(2) 32B  [ref (object)] DIMENSION_LIST@   [[/dim_scales/x, /dim_scales/x2] ...",
+        "(2) 32B  [ref (object)] DIMENSION_LIST@   [(/dim_scales/x, /dim_scales/x2) ...",
     ];
     assert_output_lines(output, expected_lines);
 

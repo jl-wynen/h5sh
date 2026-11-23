@@ -120,14 +120,14 @@ mod load_and_format {
     // `VarLenArray` is not `Copy`, so the default `visit_vlen` rejects nested var-len arrays.
     impl<T: Element + Copy> Element for VarLenArray<T> {
         fn fmt_elem(&self, loc: &hdf5::Location, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("[")?;
+            f.write_str("(")?;
             for (i, x) in self.iter().enumerate() {
                 if i > 0 {
                     f.write_str(", ")?;
                 }
                 x.fmt_elem(loc, f)?;
             }
-            f.write_str("]")
+            f.write_str(")")
         }
     }
 
