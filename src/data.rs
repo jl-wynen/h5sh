@@ -48,6 +48,7 @@ mod load_and_format {
     /// An operation that can be performed with a concrete element type.
     pub(super) trait Visitor: Sized {
         type Output;
+
         fn visit<T: Element>(self) -> Self::Output;
     }
 
@@ -136,7 +137,6 @@ mod load_and_format {
     pub(super) fn dispatch<V: Visitor>(desc: &TypeDescriptor, visitor: V) -> Option<V::Output> {
         match desc {
             TypeDescriptor::VarLenArray(inner) => dispatch_scalar(inner, VarLen(visitor)).flatten(),
-            // TypeDescriptor::Compound(compound) => {dispatch_compound(compound)}
             _ => dispatch_scalar(desc, visitor),
         }
     }
@@ -165,6 +165,12 @@ mod load_and_format {
             // Modern reference (HDF5 >= 1.12, H5R_ref_t)
             TD::Reference(Reference::Std) => v.visit::<hdf5::ObjectReference2>(),
             // Legacy dataset-region references are not available in hdf5-metno
+            //
+            // Compounds are not supported because hdf5-metno requires a dedicated
+            // struct for each compound type. There is a way around this with
+            // either the low-level C API or using a `struct Field<T>(T)` with a custom
+            // type descriptor for each field. However, this is rather complicated and
+            // we don't have a clear need for this at the moment.
             _ => return None,
         })
     }

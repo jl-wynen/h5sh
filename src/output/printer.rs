@@ -203,7 +203,7 @@ impl Printer {
         bump: &'alloc Bump,
     ) -> BumpString<'alloc> {
         self.format_dtype_impl(type_descriptor, options, bump)
-            .map(|buffer| BumpString::from_utf8_lossy_in(&buffer, &bump))
+            .map(|buffer| BumpString::from_utf8_lossy_in(&buffer, bump))
             .unwrap_or_else(|_| BumpString::from_str_in("ERROR", bump))
     }
 
@@ -266,7 +266,7 @@ impl Printer {
         bump: &Bump,
     ) -> std::io::Result<()> {
         let mut fields = compound.fields.clone();
-        fields.sort_by(|a, b| a.index.cmp(&b.index));
+        fields.sort_by_key(|f| f.index);
 
         buffer.execute(Print(if options.compact { "{" } else { "{\n" }))?;
         for (i, field) in fields.iter().enumerate() {
