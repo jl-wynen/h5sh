@@ -143,7 +143,10 @@ fn ls_from_root() {
     let output = read_all_lines(&mut h5sh);
     assert_eq!(
         output,
-        vec!["arrays/  booleans/  g_empty/  label-utf8  long_array  short  sub-group/"]
+        vec![
+            "arrays/    g_empty/    long_array  short       sub-group/",
+            "booleans/  label-utf8  multi_ref   single_ref",
+        ]
     );
 }
 
@@ -154,13 +157,54 @@ fn ls_l() {
     let output = read_all_lines(&mut h5sh);
 
     let expected_lines = [
-        "            grp      arrays/",
-        "            grp      booleans/",
-        "            grp      g_empty/",
-        "()     16B  utf-8    label-utf8 This is a UTF-8 dataset",
-        "(1030)  8Ki f64      long_array [0, 1, 2, 3, 4, 5, 6, 7 ...",
-        "()      6B  ascii(6) short      shorty",
-        "            grp      sub-group/",
+        "            grp          arrays/",
+        "            grp          booleans/",
+        "            grp          g_empty/",
+        "()     16B  utf-8        label-utf8 This is a UTF-8 dataset",
+        "(1030)  8Ki f64          long_array [0, 1, 2, 3, 4, 5, 6, 7 ...",
+        "(3)    24B  ref (object) multi_ref  [/base/label-utf8, /base/booleans, /b ...",
+        "()      6B  ascii(6)     short      shorty",
+        "()      8B  ref (object) single_ref /base/arrays/all_normal_f32",
+        "            grp          sub-group/",
+    ];
+    for (actual, expected) in output.iter().zip(expected_lines.iter()) {
+        assert!(
+            actual.starts_with(expected),
+            "Expected '{actual}' to  start with '{expected}'"
+        );
+    }
+}
+
+#[test]
+fn ls_l_bad_refs() {
+    let mut h5sh = launch_h5sh();
+    send_command_no_output(&mut h5sh, "ls -l bad_refs");
+    let output = read_all_lines(&mut h5sh);
+
+    let expected_lines = [
+        "()   8B  ref (object) dangling <H5Rget_obj_type2(): can't retrieve object ...",
+        "(2) 16B  ref (object) null     [NULL, /base/arrays/all_normal_f32]",
+    ];
+    for (actual, expected) in output.iter().zip(expected_lines.iter()) {
+        assert!(
+            actual.starts_with(expected),
+            "Expected '{actual}' to  start with '{expected}'"
+        );
+    }
+}
+
+#[test]
+fn ls_l_dim_scales() {
+    let mut h5sh = launch_h5sh();
+    send_command_no_output(&mut h5sh, "ls -l dim_scales");
+    let output = read_all_lines(&mut h5sh);
+
+    let expected_lines = [
+        "(3, 2) 48B  i64 d1 [...]",
+        "(2)    16B  i64 d2 [-5, -5]",
+        "(3)    24B  i64 x  [0, 1, 2]",
+        "(3)    24B  i64 x2 [0, 2, 4]",
+        "(2)    16B  i64 y  [0, -1]",
     ];
     for (actual, expected) in output.iter().zip(expected_lines.iter()) {
         assert!(
@@ -188,6 +232,46 @@ fn attr() {
         "(4) 32B  i64   array@ [1, 2, 5, 6]",
         "()  16B  ascii ascii@ English only",
         "()  16B  utf-8 class@ TestGroup",
+    ];
+    assert_output_lines(output, expected_lines);
+}
+
+#[test]
+fn attr_dim_scales() {
+    let mut h5sh = launch_h5sh();
+
+    send_command_no_output(&mut h5sh, "a dim_scales/d1");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = vec![
+        "(2) 32B  ascii          DIMENSION_LABELS@ [, ly]",
+        "(2) 32B  [ref (object)] DIMENSION_LIST@   [(/dim_scales/x, /dim_scales/x2) ...",
+    ];
+    assert_output_lines(output, expected_lines);
+
+    send_command_no_output(&mut h5sh, "a dim_scales/x");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = vec![
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   3B  ascii(3)            NAME@           xx",
+        "(2) 32B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
+    ];
+    assert_output_lines(output, expected_lines);
+
+    send_command_no_output(&mut h5sh, "a dim_scales/x2");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = vec![
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   1B  ascii(1)            NAME@           ",
+        "(1) 16B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
+    ];
+    assert_output_lines(output, expected_lines);
+
+    send_command_no_output(&mut h5sh, "a dim_scales/y");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = vec![
+        "()  16B  ascii(16)           CLASS@          DIMENSION_SCALE",
+        "()   2B  ascii(2)            NAME@           Y",
+        "(1) 16B  {ref (object), u32} REFERENCE_LIST@ HDF5 error: 'dtype not supported: {ref (object), u32}'",
     ];
     assert_output_lines(output, expected_lines);
 }
@@ -260,7 +344,8 @@ fn inspect_dataset_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/ints");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: i64",
+        "Dataset",
+        "DType: i64",
         "Shape: [4]  Volume: 4  Size: 32B",
         "Range: [-28, 8]  Mean: -6.5",
         "Zeros: 1",
@@ -280,7 +365,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_normal_f32");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f32",
+        "Dataset",
+        "DType: f32",
         "Shape: [3]  Volume: 3  Size: 12B",
         "Range: [-0.2, 10.5]  Mean: 4.913333351413409",
         "Zeros: 0  NaNs: 0  Infs: 0",
@@ -295,7 +381,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/some_nan_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3, 2]  Volume: 6  Size: 48B",
         "Range: [1.0, 4.1]  Mean: 2.4",
         "Zeros: 0  NaNs: 1  Infs: 2",
@@ -310,7 +397,8 @@ fn inspect_dataset_float() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3]  Volume: 3  Size: 24B",
         "Range: [-inf, inf]  Mean: -inf",
         "Zeros: 0  NaNs: 0  Infs: 3",
@@ -330,7 +418,8 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/all_true");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [3]  Volume: 3  Size: 3B",
         "All true: true  Any true: true",
     ];
@@ -344,7 +433,8 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/all_false");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [4]  Volume: 4  Size: 4B",
         "All true: false  Any true: false",
     ];
@@ -358,10 +448,66 @@ fn inspect_dataset_boolean() {
     send_command_no_output(&mut h5sh, "inspect base/booleans/mixed");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: bool",
+        "Dataset",
+        "DType: bool",
         "Shape: [5]  Volume: 5  Size: 5B",
         "All true: false  Any true: true",
     ];
+    for (actual, expected) in output.iter().zip(expected_lines.iter()) {
+        assert!(
+            actual.starts_with(expected),
+            "Expected '{actual}' to  start with '{expected}'"
+        );
+    }
+}
+
+#[test]
+fn inspect_dataset_ascii_fixed_len() {
+    let mut h5sh = launch_h5sh();
+
+    send_command_no_output(&mut h5sh, "inspect base/short");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = [
+        "Dataset",
+        "DType: ascii(6)",
+        "Shape: []  Volume: 1",
+        "All ASCII: true",
+    ];
+    for (actual, expected) in output.iter().zip(expected_lines.iter()) {
+        assert!(
+            actual.starts_with(expected),
+            "Expected '{actual}' to  start with '{expected}'"
+        );
+    }
+}
+
+#[test]
+fn inspect_dataset_utf8_var_length() {
+    let mut h5sh = launch_h5sh();
+
+    send_command_no_output(&mut h5sh, "inspect base/label-utf8");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = [
+        "Dataset",
+        "DType: utf-8",
+        "Shape: []  Volume: 1",
+        "All ASCII: true",
+    ];
+    for (actual, expected) in output.iter().zip(expected_lines.iter()) {
+        assert!(
+            actual.starts_with(expected),
+            "Expected '{actual}' to  start with '{expected}'"
+        );
+    }
+}
+
+#[test]
+fn inspect_dataset_reference() {
+    let mut h5sh = launch_h5sh();
+
+    send_command_no_output(&mut h5sh, "inspect base/multi_ref");
+    let output = read_all_lines(&mut h5sh);
+    let expected_lines = ["Dataset", "DType: ref (object)", "Shape: [3]  Volume: 3"];
     for (actual, expected) in output.iter().zip(expected_lines.iter()) {
         assert!(
             actual.starts_with(expected),
@@ -377,7 +523,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/sub-group@array");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Attribute@      DType: i64",
+        "Attribute",
+        "DType: i64",
         "Shape: [4]  Volume: 4  Size: 32B",
         "Range: [1, 6]  Mean: 3.5",
         "Zeros: 0",
@@ -392,7 +539,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/some_nan_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3, 2]  Volume: 6  Size: 48B",
         "Range: [1.0, 4.1]  Mean: 2.4",
         "Zeros: 0  NaNs: 1  Infs: 2",
@@ -407,7 +555,8 @@ fn inspect_attr_int() {
     send_command_no_output(&mut h5sh, "inspect base/arrays/all_inf");
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
-        "Dataset      DType: f64",
+        "Dataset",
+        "DType: f64",
         "Shape: [3]  Volume: 3  Size: 24B",
         "Range: [-inf, inf]  Mean: -inf",
         "Zeros: 0  NaNs: 0  Infs: 3",
@@ -428,7 +577,7 @@ fn inspect_group() {
     let output = read_all_lines(&mut h5sh);
     let expected_lines = [
         "Group/",
-        "Groups: 4  Datasets: 3",
+        "Groups: 4  Datasets: 5",
         "Named datatypes: 0  Type maps: 0",
     ];
     for (actual, expected) in output.iter().zip(expected_lines.iter()) {
@@ -444,20 +593,22 @@ fn batch_ls() {
     let output = launch_h5sh_in_batch_mode("ls");
     assert!(output.status.success());
     let output = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(output, "base/\n");
+    assert_eq!(output, "bad_refs/  base/  dim_scales/\n");
 
     let output = launch_h5sh_in_batch_mode("ls -l base");
     assert!(output.status.success());
     let output = String::from_utf8_lossy(&output.stdout);
 
     let expected_lines = [
-        "            grp      arrays/",
-        "            grp      booleans/",
-        "            grp      g_empty/",
-        "()     16B  utf-8    label-utf8 This is a UTF-8 dataset",
-        "(1030)  8Ki f64      long_array [0, 1, 2, 3, 4, 5, 6, 7 ...",
-        "()      6B  ascii(6) short      shorty",
-        "            grp      sub-group/",
+        "            grp          arrays/",
+        "            grp          booleans/",
+        "            grp          g_empty/",
+        "()     16B  utf-8        label-utf8 This is a UTF-8 dataset",
+        "(1030)  8Ki f64          long_array [0, 1, 2, 3, 4, 5, 6, 7 ...",
+        "(3)    24B  ref (object) multi_ref  [/base/label-utf8, /base/booleans, /b ...",
+        "()      6B  ascii(6)     short      shorty",
+        "()      8B  ref (object) single_ref /base/arrays/all_normal_f32",
+        "            grp          sub-group/",
     ];
     for (actual, expected) in output.lines().zip(expected_lines.iter()) {
         assert!(
@@ -483,8 +634,10 @@ fn initial_commands() {
 
     send_command_no_output(&mut h5sh, "ls");
     let output = read_all_lines(&mut h5sh);
-    let expected_lines =
-        ["arrays/  booleans/  g_empty/  label-utf8  long_array  short  sub-group/"];
+    let expected_lines = vec![
+        "arrays/    g_empty/    long_array  short       sub-group/",
+        "booleans/  label-utf8  multi_ref   single_ref",
+    ];
     for (actual, expected) in output.iter().zip(expected_lines.iter()) {
         assert!(
             actual.starts_with(expected),

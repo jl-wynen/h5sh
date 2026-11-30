@@ -6,14 +6,29 @@ use bumpalo::{
     Bump,
     collections::{String as BumpString, Vec as BumpVec},
 };
-use crossterm::{QueueableCommand, execute, queue, style::Print};
+use crossterm::{ExecutableCommand, QueueableCommand, execute, queue, style::Print};
 use hdf5::{
     Location, LocationType,
-    types::{FloatSize, IntSize, Reference, TypeDescriptor},
+    types::{CompoundType, FloatSize, IntSize, Reference, TypeDescriptor},
 };
 use std::fmt::{Display, Formatter};
 use std::io::{Write, stderr, stdout};
 use term_grid::{Direction, Filling, Grid, GridOptions};
+
+#[derive(Clone, Copy, Debug)]
+pub struct DTypeOptions {
+    pub compact: bool,
+    pub styled: bool,
+}
+
+impl Default for DTypeOptions {
+    fn default() -> Self {
+        Self {
+            compact: true,
+            styled: false,
+        }
+    }
+}
 
 pub struct Printer {
     style: Style,
@@ -184,38 +199,96 @@ impl Printer {
     pub fn format_dtype<'alloc>(
         &self,
         type_descriptor: &TypeDescriptor,
+        options: DTypeOptions,
         bump: &'alloc Bump,
     ) -> BumpString<'alloc> {
-        use std::fmt::Write;
-        let mut out = BumpString::new_in(bump);
-        let _ = match type_descriptor {
-            TypeDescriptor::Integer(IntSize::U1) => write!(&mut out, "i8"),
-            TypeDescriptor::Integer(IntSize::U2) => write!(&mut out, "i16"),
-            TypeDescriptor::Integer(IntSize::U4) => write!(&mut out, "i32"),
-            TypeDescriptor::Integer(IntSize::U8) => write!(&mut out, "i64"),
-            TypeDescriptor::Unsigned(IntSize::U1) => write!(&mut out, "u8"),
-            TypeDescriptor::Unsigned(IntSize::U2) => write!(&mut out, "u16"),
-            TypeDescriptor::Unsigned(IntSize::U4) => write!(&mut out, "u32"),
-            TypeDescriptor::Unsigned(IntSize::U8) => write!(&mut out, "u64"),
-            TypeDescriptor::Float(FloatSize::U2) => write!(&mut out, "f16"),
-            TypeDescriptor::Float(FloatSize::U4) => write!(&mut out, "f32"),
-            TypeDescriptor::Float(FloatSize::U8) => write!(&mut out, "f64"),
-            TypeDescriptor::Boolean => write!(&mut out, "bool"),
-            TypeDescriptor::Enum(tp) => write!(&mut out, "enum ({})", tp.base_type()),
+        self.format_dtype_impl(type_descriptor, options, bump)
+            .map(|buffer| BumpString::from_utf8_lossy_in(&buffer, bump))
+            .unwrap_or_else(|_| BumpString::from_str_in("ERROR", bump))
+    }
+
+    fn format_dtype_impl<'alloc>(
+        &'alloc self,
+        type_descriptor: &TypeDescriptor,
+        options: DTypeOptions,
+        bump: &'alloc Bump,
+    ) -> std::io::Result<BumpVec<'alloc, u8>> {
+        let mut buffer = BumpVec::<u8>::new_in(bump);
+
+        macro_rules! fmt {
+            ($($arg:tt)*) => {{
+                if options.styled { buffer.execute(&self.style().dtype)?; }
+                buffer.execute(Print(bumpalo::format!(in bump, $($arg)*,)))?;
+                if options.styled { buffer.execute(self.style().reset())?; }
+                Ok(buffer)
+            }};
+        }
+
+        match type_descriptor {
+            TypeDescriptor::Integer(IntSize::U1) => fmt!("i8"),
+            TypeDescriptor::Integer(IntSize::U2) => fmt!("i16"),
+            TypeDescriptor::Integer(IntSize::U4) => fmt!("i32"),
+            TypeDescriptor::Integer(IntSize::U8) => fmt!("i64"),
+            TypeDescriptor::Unsigned(IntSize::U1) => fmt!("u8"),
+            TypeDescriptor::Unsigned(IntSize::U2) => fmt!("u16"),
+            TypeDescriptor::Unsigned(IntSize::U4) => fmt!("u32"),
+            TypeDescriptor::Unsigned(IntSize::U8) => fmt!("u64"),
+            TypeDescriptor::Float(FloatSize::U2) => fmt!("f16"),
+            TypeDescriptor::Float(FloatSize::U4) => fmt!("f32"),
+            TypeDescriptor::Float(FloatSize::U8) => fmt!("f64"),
+            TypeDescriptor::Boolean => fmt!("bool"),
+            TypeDescriptor::Enum(tp) => fmt!("enum ({})", tp.base_type()),
             TypeDescriptor::Compound(tp) => {
-                write!(&mut out, "compound ({})", tp.fields.len())
+                self.format_dtype_compound(&mut buffer, tp, options, bump)?;
+                Ok(buffer)
             }
-            TypeDescriptor::FixedArray(tp, n) => write!(&mut out, "[{tp}; {n}]"),
-            TypeDescriptor::FixedAscii(n) => write!(&mut out, "ascii({n})"),
-            TypeDescriptor::FixedUnicode(n) => write!(&mut out, "utf-8({n})"),
-            TypeDescriptor::VarLenArray(tp) => write!(&mut out, "[{tp}]"),
-            TypeDescriptor::VarLenAscii => write!(&mut out, "ascii"),
-            TypeDescriptor::VarLenUnicode => write!(&mut out, "utf-8"),
-            TypeDescriptor::Reference(Reference::Object) => write!(&mut out, "ref (object)"),
-            TypeDescriptor::Reference(Reference::Region) => write!(&mut out, "ref (region)"),
-            TypeDescriptor::Reference(Reference::Std) => write!(&mut out, "ref"),
-        };
-        out
+            TypeDescriptor::FixedArray(tp, n) => {
+                fmt!("[{}; {n}]", self.format_dtype(tp, options, bump))
+            }
+            TypeDescriptor::FixedAscii(n) => fmt!("ascii({n})"),
+            TypeDescriptor::FixedUnicode(n) => fmt!("utf-8({n})"),
+            TypeDescriptor::VarLenArray(tp) => {
+                fmt!("[{}]", self.format_dtype(tp, options, bump))
+            }
+            TypeDescriptor::VarLenAscii => fmt!("ascii"),
+            TypeDescriptor::VarLenUnicode => fmt!("utf-8"),
+            TypeDescriptor::Reference(Reference::Object) => fmt!("ref (object)"),
+            TypeDescriptor::Reference(Reference::Region) => fmt!("ref (region)"),
+            TypeDescriptor::Reference(Reference::Std) => fmt!("ref"),
+        }
+    }
+
+    fn format_dtype_compound(
+        &self,
+        buffer: &mut BumpVec<u8>,
+        compound: &CompoundType,
+        options: DTypeOptions,
+        bump: &Bump,
+    ) -> std::io::Result<()> {
+        let mut fields = compound.fields.clone();
+        fields.sort_by_key(|f| f.index);
+
+        buffer.execute(Print(if options.compact { "{" } else { "{\n" }))?;
+        for (i, field) in fields.iter().enumerate() {
+            let child_dtype = self.format_dtype(&field.ty, options, bump);
+            if options.compact {
+                buffer.execute(Print(child_dtype))?;
+                if i + 1 != fields.len() {
+                    buffer.execute(Print(", "))?;
+                }
+            } else {
+                buffer
+                    .execute(Print("  "))?
+                    .execute(Print(&field.name))?
+                    .execute(Print(": "))?
+                    .execute(Print(child_dtype))?;
+                if i + 1 != fields.len() {
+                    buffer.execute(Print(",\n"))?;
+                }
+            }
+        }
+        buffer.execute(Print(if options.compact { "}" } else { ",\n}" }))?;
+        Ok(())
     }
 
     pub fn queue_object_table<'q, Q: Write>(
